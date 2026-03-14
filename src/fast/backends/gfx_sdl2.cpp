@@ -337,6 +337,13 @@ void GfxWindowBackendSDL2::Init(const char* gameName, const char* gfxApiName, bo
         SDL_SetHint(SDL_HINT_RENDER_DRIVER, "metal");
     }
 
+#if defined(__EMSCRIPTEN__)
+    // WebGL 2.0 is restricted to GLES 3.0, so we force it here.
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
+#endif
+
 #if defined(__APPLE__)
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, SDL_GL_CONTEXT_FORWARD_COMPATIBLE_FLAG); // Always required on Mac
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
@@ -397,7 +404,9 @@ void GfxWindowBackendSDL2::Init(const char* gameName, const char* gfxApiName, bo
         mCtx = SDL_GL_CreateContext(mWnd);
 
         SDL_GL_MakeCurrent(mWnd, mCtx);
+#if !defined(__EMSCRIPTEN__)
         SDL_GL_SetSwapInterval(mVsyncEnabled ? 1 : 0);
+#endif
 
         window_impl.Opengl = { mWnd, mCtx };
     } else {
@@ -642,6 +651,10 @@ static uint64_t qpc_to_100ns(uint64_t qpc) {
 }
 
 void GfxWindowBackendSDL2::SyncFramerateWithTime() const {
+#if defined(__EMSCRIPTEN__)
+    previous_time = qpc_to_100ns(SDL_GetPerformanceCounter());
+    return;
+#endif
     uint64_t t = qpc_to_100ns(SDL_GetPerformanceCounter());
 
     const int64_t next = previous_time + 10 * FRAME_INTERVAL_US_NUMERATOR / FRAME_INTERVAL_US_DENOMINATOR;
@@ -688,7 +701,9 @@ void GfxWindowBackendSDL2::SwapBuffersBegin() {
 
     if (mVsyncEnabled != nextVsyncEnabled) {
         mVsyncEnabled = nextVsyncEnabled;
+#if !defined(__EMSCRIPTEN__)
         SDL_GL_SetSwapInterval(mVsyncEnabled ? 1 : 0);
+#endif
         SDL_RenderSetVSync(mRenderer, mVsyncEnabled ? 1 : 0);
     }
 
